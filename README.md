@@ -1,124 +1,101 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# my-study-api
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A NestJS study API that puts the everyday pieces of a backend into one codebase: JWT login with access profiles, user CRUD with hashed passwords and encrypted personal data, file upload, paginated listings, Excel and PDF reports, and two databases (PostgreSQL and Oracle) behind the same service pattern. It ships with Swagger docs, unit tests and a Docker Compose stack that brings up both databases with seed data.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+![Swagger UI](docs/screenshots/swagger-ui.png)
 
-## Description
+## What it demonstrates
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Authentication and authorization** — `POST /auth/login` checks a scrypt hash and returns a JWT; a `JwtAuthGuard` puts the token payload on `request.user`, and a `ProfilesGuard` plus a `@Profiles()` decorator restrict routes to `ADMIN` or `DEFAULT` users.
+- **A second auth style** — write routes for products and files use an `x-api-key` header checked by `SecretKeyGuard` with a constant-time comparison.
+- **Password and data protection** — passwords are hashed with `scrypt` and a random salt; the user's CPF (`document`) is encrypted at rest with AES-256-GCM and decrypted only when read back.
+- **Two databases, one pattern** — products live in PostgreSQL (`pg`), users live in Oracle (`oracledb`). Each feature is split into controller → service → repository, and repositories talk to a small database service per engine.
+- **Pagination** — shared `page`/`size` DTO (size capped at 100) and a helper that builds `{ page, size, total, total_pages, data }`. Products can be paginated in SQL (`LIMIT/OFFSET`) or in memory, side by side, to compare the two.
+- **File upload** — multipart upload with a 5 MB limit and a MIME allow-list (PNG, JPEG, PDF, plain text), file names sanitised, stored on a Docker volume; list, download and delete.
+- **Reports** — product list exported as `.xlsx` (ExcelJS) or `.pdf` (PDFKit), streamed back with `StreamableFile`.
+- **Tests** — Vitest unit tests for the guards, crypto service, file upload, user creation, product services and both report generators.
 
-## Project setup
+## Stack
+
+NestJS 12 · TypeScript (ESM) · PostgreSQL 17 · Oracle Database 23 Free · `pg` / `oracledb` · `@nestjs/jwt` · class-validator · ExcelJS · PDFKit · Swagger (`@nestjs/swagger`) · Vitest · Docker / Docker Compose
+
+## Running it
+
+### Tests
 
 ```bash
-$ npm install
+npm ci
+npx vitest run
 ```
 
-## Compile and run the project
+Output from a local run:
+
+```
+ Test Files  9 passed (9)
+      Tests  33 passed (33)
+```
+
+### Full stack with Docker Compose
+
+Copy `.env.example` to `.env` and fill it in (see below), then:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+docker compose up -d --build
 ```
 
-## Run tests
+This starts PostgreSQL (seeded with 35 sample products), Oracle Free (seeded with an `admin` user, role `ADMIN`) and the API on port 3000. With `DEV` set, Swagger UI is served at <http://localhost:3000/api>.
+
+Smoke test against the running stack (seed user `admin` / `admin123`, token shortened):
 
 ```bash
-# unit tests
-$ npm run test
+curl -s -XPOST localhost:3000/auth/login -H 'content-type: application/json' \
+  -d '{"username":"admin","password":"admin123"}'
+# {"access_token":"eyJhbGciOi…","user_id":1,"username":"admin","roles":["ADMIN"]}
 
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+curl -s "localhost:3000/product/product?page=1&size=2"
+# {"page":1,"size":2,"total":35,"total_pages":18,"data":[{"product_id":1,"name":"Produto 01",…}]}
 ```
 
-## Deployment
+`GET /user` with that token returned the admin from Oracle, and `GET /report/product/pdf` returned a one-page `application/pdf`.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+`scripts/generate-hash.mjs` prints a password hash in the format the API expects, which is how the seed user was created.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Environment variables
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+From `.env.example`:
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port (default 8080; the Compose file maps 3000) |
+| `DEV` | When set, Swagger UI is mounted at `/api` |
+| `FILE_SERVER_PATH` | Folder where uploaded files are stored |
+| `DATA_ENCRYPTION_KEY` | 32-byte key in hex (64 chars) for AES-256-GCM, e.g. `openssl rand -hex 32` |
+| `JWT_SECRET` / `JWT_EXPIRES_IN` | JWT signing secret and lifetime (default `1d`) |
+| `API_SECRET_KEY` | Value expected in the `x-api-key` header |
+| `ORACLE_DB_HOST` / `_PORT` / `_DATABASE` / `_USER` / `_PASSWORD` | Oracle connection (`DATABASE` is the service name, e.g. `FREEPDB1`) |
+| `POSTGRES_DB_HOST` / `_PORT` / `_DATABASE` / `_USER` / `_PASSWORD` | PostgreSQL connection |
+| `DB_LOGGING` | Log SQL statements |
 
-## Observability
+## Endpoints
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/` | — | Health check: API and both databases reachable |
+| `POST` | `/auth/login` | — | Username + password → JWT and roles |
+| `GET` | `/user` | JWT · ADMIN or DEFAULT | Paginated users, filter by `search` / `user_id` |
+| `POST` | `/user` | JWT · ADMIN | Create user (password hashed, CPF encrypted) |
+| `PUT` | `/user/:user_id` | JWT · ADMIN | Update user |
+| `DELETE` | `/user/:user_id` | JWT · ADMIN | Delete user |
+| `GET` | `/product/product` | — | Products paginated in SQL (`page`, `size`, `search`, `alphabetic`) |
+| `GET` | `/product` | — | Same listing paginated in memory |
+| `POST` | `/product/product` | `x-api-key` | Create product |
+| `PUT` | `/product/product/:product_id` | `x-api-key` | Update product |
+| `DELETE` | `/product/product/:product_id` | `x-api-key` | Delete product |
+| `POST` | `/file` | `x-api-key` | Upload a file (multipart, field `file`, optional `description`) |
+| `GET` | `/file/file` | `x-api-key` | List stored files |
+| `GET` | `/file/file/:file_name` | `x-api-key` | Download a file |
+| `DELETE` | `/file/file/:file_name` | `x-api-key` | Delete a file |
+| `GET` | `/report/product/excel` | JWT | Products as `.xlsx` (optional `search`) |
+| `GET` | `/report/product/pdf` | JWT | Products as `.pdf` (optional `search`) |
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/overview) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Architecture, request flow and data model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
